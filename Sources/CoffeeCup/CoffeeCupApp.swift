@@ -4,7 +4,8 @@ import ServiceManagement
 /// Coffee Cup: a menu bar toggle for `caffeinate -dims`.
 ///
 /// One status item. Left-click toggles. Right-click (or Control/Option-click)
-/// shows a two-item menu: Launch at Login, Quit. That is the whole app.
+/// shows a three-item menu: Decaf, Launch at Login, Quit. Decaf (Decaf.swift)
+/// keeps the Mac awake with the screen and keyboard dark until Escape.
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
@@ -18,6 +19,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var statusItem: NSStatusItem!
     private let menu = NSMenu()
+    private let decafItem = NSMenuItem(
+        title: "Decaf",
+        action: #selector(startDecaf),
+        keyEquivalent: ""
+    )
+    private let decaf = Decaf()
     private let launchAtLoginItem = NSMenuItem(
         title: "Launch at Login",
         action: #selector(toggleLaunchAtLogin),
@@ -38,6 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         button.action = #selector(statusItemClicked(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
+        decafItem.target = self
+        decafItem.toolTip = "Screen and keyboard off, Mac stays awake. Press Escape to come back."
+        menu.addItem(decafItem)
+        menu.addItem(.separator())
         launchAtLoginItem.target = self
         menu.addItem(launchAtLoginItem)
         menu.addItem(.separator())
@@ -47,11 +58,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             keyEquivalent: "q"
         ))
         menu.delegate = self
+        decaf.onExit = { [weak self] in self?.render() }
 
         render()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Never quit with the screen and keyboard left dark.
+        decaf.exit()
         // Belt: stop caffeinate on a clean quit.
         // Braces: caffeinate is started with `-w <our pid>`, so it also exits
         // on its own if this app is force-quit or crashes. No orphans either way.
@@ -121,6 +135,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         caffeinate = nil
         process?.terminate()
         render()
+    }
+
+    // MARK: - Decaf
+
+    /// Turns Coffee Cup on (Decaf without it would let the Mac idle to sleep in
+    /// the dark), then goes dark. Escape returns to plain Coffee Cup, still on.
+    @objc private func startDecaf() {
+        if !isAwake { start() }
+        guard isAwake else { return }
+        // Let the menu finish closing before the black windows take the screen.
+        DispatchQueue.main.async { self.decaf.enter() }
     }
 
     // MARK: - Launch at Login

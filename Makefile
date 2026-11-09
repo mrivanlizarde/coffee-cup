@@ -21,7 +21,10 @@ BUILD_DIR := build
 DIST_DIR  := dist
 APP       := $(BUILD_DIR)/$(APP_NAME).app
 CONTENTS  := $(APP)/Contents
-BINARY    := .build/apple/Products/Release/$(EXEC)
+# Ask SwiftPM where it put the universal binary. It moved from .build/apple/ to
+# .build/out/ in a 2026 toolchain, and a hard-coded path failed on a fresh checkout.
+BINARY     = $(shell swift build -c release $(ARCHS) --show-bin-path)/$(EXEC)
+ARCHS     := --arch arm64 --arch x86_64
 DMG       := $(DIST_DIR)/CoffeeCup-$(VERSION).dmg
 ICONSET   := $(BUILD_DIR)/AppIcon.iconset
 ICNS      := $(BUILD_DIR)/AppIcon.icns
@@ -31,7 +34,7 @@ ICNS      := $(BUILD_DIR)/AppIcon.icns
 all: app
 
 binary:
-	swift build -c release --arch arm64 --arch x86_64
+	swift build -c release $(ARCHS)
 
 $(ICNS):
 	swift scripts/make-icon.swift "$(ICONSET)"

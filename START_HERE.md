@@ -4,13 +4,15 @@ Read this first. Then read only the files the task touches.
 
 ## What this is
 
-Coffee Cup is a macOS menu bar app with exactly one job: toggle
-`caffeinate -dims` on and off with a click. One Swift file, no dependencies,
-no sandbox, no App Store. It is shared with friends as a signed, notarized DMG
-and published on GitHub under MIT.
+Coffee Cup is a macOS menu bar app whose job is to toggle `caffeinate -dims` on
+and off with a click. Since 2026-11-08 it has one more thing, **Decaf**, at the top
+of the right-click menu: the Mac stays awake with the screen and keyboard dark, the
+Caps Lock light blinks 1-2-3 to show it is still on, and Escape brings everything
+back. Two Swift files, no dependencies, no sandbox, no App Store. It is shared with
+friends as a signed, notarized DMG and published on GitHub under MIT.
 
-The whole app is `Sources/CoffeeCup/CoffeeCupApp.swift`. The build is
-`Makefile`. Everything else is packaging.
+The toggle is `Sources/CoffeeCup/CoffeeCupApp.swift`; Decaf is
+`Sources/CoffeeCup/Decaf.swift`. The build is `Makefile`. Everything else is packaging.
 
 ## How to run it
 
@@ -27,10 +29,12 @@ bar.
 
 `make dev` runs the app from `build/`, which is not an install. On 2026-09-29 the move to a
 new Mac showed the cost: Coffee Cup had only ever lived in `build/`, so Migration Assistant
-had nothing in Applications to carry, and the cup was simply gone. Install it properly:
+had nothing in Applications to carry, and the cup was simply gone. Install it properly,
+signed with **Developer ID** (the same identity as the release; see the Decaf note under
+"Load-bearing" for why it must not change between builds):
 
 ```bash
-cd ~/Code/coffee-cup && make app && codesign --force --options runtime --sign "Apple Development" --entitlements Resources/CoffeeCup.entitlements "build/Coffee Cup.app" && ditto "build/Coffee Cup.app" "/Applications/Coffee Cup.app" && open "/Applications/Coffee Cup.app"
+cd ~/Code/coffee-cup && osascript -e 'quit app "Coffee Cup"'; make sign && rm -rf "/Applications/Coffee Cup.app" && ditto "build/Coffee Cup.app" "/Applications/Coffee Cup.app" && open "/Applications/Coffee Cup.app"
 ```
 
 Then right-click the cup and turn on **Launch at Login**. Launch at Login registers the
@@ -50,13 +54,21 @@ app's *path*, so it has to point at `/Applications` and not at `build/`, which t
 3. **Confirm the assertion is real.** `pmset -g assertions | grep caffeinate`
    should show `PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep`
    "on behalf of Process ID <app pid>" while on, and nothing while off.
-4. **Right-click the cup.** A two-item menu: Launch at Login, Quit. Right-click
-   must *not* toggle the state. After the menu closes, a left-click must still
-   toggle. (Both were bugs waiting to happen; see "Load-bearing" below.)
+4. **Right-click the cup.** A three-item menu: Decaf, Launch at Login, Quit.
+   Right-click must *not* toggle the state. After the menu closes, a left-click must
+   still toggle. (Both were bugs waiting to happen; see "Load-bearing" below.)
 5. **Orphan test.** Turn it on, then `kill -9` the app. Within a second,
    `pgrep -fl caffeinate` must show nothing from Coffee Cup.
+6. **Decaf.** Right-click → Decaf. The screen goes black (menu bar included), the
+   keyboard backlight goes off, the Caps Lock light blinks 1-2-3, pause, and
+   `pgrep -fl "caffeinate -dims -w"` shows Coffee Cup on. Press Escape: screen and
+   keyboard return to the levels they had before, and the cup is still on. To measure
+   rather than squint, read the levels with `DisplayServicesGetBrightness` and
+   `KeyboardBrightnessClient brightnessForKeyboard:` before, during and after
+   (a 20-line Swift script; 2026-11-08 read 1.000/0.148, 0.000/0.000, 1.000/0.148).
 
-Every one of these was run and passed on 2026-09-08 before the first commit.
+Steps 1–5 were run and passed on 2026-09-08 before the first commit, and again on
+2026-11-08 with Decaf in; step 6 on 2026-11-08.
 
 ## Release pipeline
 
@@ -110,10 +122,12 @@ Both of these need Ivan's Apple ID and cannot be scripted.
 
 ## Rules of engagement
 
-- **One action, two menu items.** Feature requests for timers, schedules,
+- **One click, three menu items.** Feature requests for timers, schedules,
   battery thresholds, and hotkeys are declined by design. The README points
   people to Amphetamine and KeepingYouAwake for those. Coffee Cup's value is
-  that there is nothing to configure.
+  that there is nothing to configure. Decaf (2026-11-08) was weighed against this
+  rule and let in because it serves the same moment (a long job, Mac awake) and adds
+  no setting; Ivan made the call knowing it leans on private Apple frameworks.
 - **Update the docs in the same commit as the change.** CHANGELOG entry per
   session, newest first, with the *why*.
 - **Never `git add -A` here without reading `git status` first.** `build/` and
@@ -152,6 +166,31 @@ Both of these need Ivan's Apple ID and cannot be scripted.
   and reproducible by anyone with Xcode's command line tools. `SMAppService`
   (Launch at Login) requires a real `.app` bundle, so `swift run` will not
   exercise that feature; use `make dev`.
+- **Decaf catches Escape with its own black window, not a global key monitor.**
+  A borderless window per screen at `.screenSaver` level, made key in our app, gets
+  Escape without Accessibility permission. It also swallows every other key, so typing
+  in the dark cannot land in the app that was in front. Process switching is disabled
+  while it runs, and if focus is lost anyway, Decaf takes it back.
+- **Decaf's brightness calls are private API, guarded.** `DisplayServices` for the
+  built-in screen, `CoreBrightness`'s `KeyboardBrightnessClient` for the backlight.
+  Each call checks the symbol or selector exists first, so a macOS update that removes
+  one leaves Decaf degraded (the black window still covers the screen) rather than
+  crashing the app. Dark is re-asserted every 2 s because auto-brightness lifts it.
+- **Decaf restores the levels it found, not "full".** Ivan's call, 2026-11-08: full
+  brightness at night would be a flashbang.
+- **Decaf turns Coffee Cup on and leaves it on.** Dark without the assertion is just a
+  Mac idling to sleep. Escape returns to plain Coffee Cup, still on.
+- **The blink is the Caps Lock light** because it is the only key on a Mac keyboard
+  with a light of its own; the backlight is one zone. It is driven through IOHID, which
+  needs the keyboard opened, which macOS may gate behind **Input Monitoring**. Privacy
+  grants bind to the code signature, so the installed app is signed with Developer ID
+  every time; an ad-hoc or Apple Development build would silently lose the grant. If
+  the grant is missing, Decaf still runs and only the blink is absent.
+- **A crash in Decaf leaves the screen dark.** The brightness keys bring it back. The
+  black windows die with the app, and `caffeinate -w` still ends with it.
+- **The Makefile asks SwiftPM where the binary is** (`--show-bin-path`). The universal
+  build moved from `.build/apple/` to `.build/out/` in a 2026 toolchain; the old
+  hard-coded path only kept working on a checkout with a stale `.build`.
 - **`hdiutil create` prints a deprecation warning on macOS 27.** It still
   works. Apple's replacement is `diskutil image create`; switch when the
   minimum *build* machine is macOS 26+, and test the DMG mounts on macOS 14.

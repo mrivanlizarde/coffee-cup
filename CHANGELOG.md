@@ -2,6 +2,38 @@
 
 Newest first. One entry per working session. The *why* is the point.
 
+## 2026-11-08 — Decaf: awake, but dark
+
+**Why.** For long jobs Ivan was dimming the screen by hand until it went off, and the
+keyboard backlight stayed lit anyway. He wanted one menu item that does it all, a light
+that says the Mac is still working, and Escape to come back. This grows the app past its
+"one action, two menu items" rule; the cost (private Apple frameworks that a macOS update
+could break) was put to him before building and he chose to build it.
+
+**What.** Right-click → **Decaf** (top of the menu). It turns Coffee Cup on, saves the
+built-in screen and keyboard brightness, sets both to zero, covers every screen with a
+black window above the menu bar, and blinks the Caps Lock light 1-2-3, pause, 1-2-3. The
+Escape key itself cannot light alone (the backlight is one zone); Caps Lock is the only key
+with its own light, so that is the blinker, by Ivan's choice. Escape restores the levels it
+found (his choice over "all the way up") and leaves Coffee Cup on. The black window is
+what catches Escape, so no Accessibility permission is needed. New file `Decaf.swift`.
+
+**Also.** `make app` failed in a fresh worktree: the 2026 SwiftPM writes the universal
+binary to `.build/out/`, not `.build/apple/`. The Makefile now asks `swift build
+--show-bin-path`. The installed app on Ivan's Mac had been signed "Apple Development"; it
+is now Developer ID, matching the release, because the Caps Lock light may need an Input
+Monitoring grant and grants bind to the signature. START_HERE's install line says so.
+PLAN's release checklist, unticked since v1.0.0 shipped, is ticked.
+
+**Verified live, 2026-11-08, on the Developer ID build in /Applications.** Left-click on
+and off with `caffeinate -dims -w <pid>` and the `pmset` assertion; right-click shows Decaf,
+Launch at Login (still ticked after the re-sign), Quit, and does not toggle; in Decaf the
+screen read 0.000 and the keyboard 0.000 (from 1.000 and 0.148), the screen capture was
+solid black, caffeinate was running; after Escape both read 1.000 and 0.148 and the cup was
+still on; left-click toggled after Decaf; `kill -9` left no orphan. The Caps Lock blink was
+confirmed by Ivan's eyes (the one thing a script cannot see); no Input Monitoring prompt
+was needed on his Mac.
+
 ## 2026-11-03 (later) — First real release: v1.0.0, signed, notarized, downloadable
 
 **Why.** Jacob Patrick asked for the no-sleep trick for footage transfers, and Ivan wanted

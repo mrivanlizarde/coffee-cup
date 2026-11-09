@@ -11,13 +11,22 @@
 - [x] Docs: START_HERE, README, PLAN, CHANGELOG, LICENSE (MIT)
 - [x] Homebrew cask template in `Casks/`
 
-## Before the first public release
+## Released (v1.0.0, 2026-11-03)
 
-- [ ] Create the Developer ID Application certificate (Ivan, in Xcode)
-- [ ] Store notary credentials as the `coffee-cup-notary` keychain profile (Ivan)
-- [ ] `make release` and confirm `spctl` accepts the DMG
+- [x] Create the Developer ID Application certificate (web CSR; Xcode refused)
+- [x] Store notary credentials as the `coffee-cup-notary` keychain profile (API key)
+- [x] `make release` and confirm `spctl` accepts the DMG
 - [x] Create the public GitHub repo `mrivanlizarde/coffee-cup` and push (2026-09-08)
-- [ ] Create a GitHub release for v1.0.0 with the DMG attached
+- [x] Create a GitHub release for v1.0.0 with the DMG attached
+
+## Decaf (2026-11-08, not yet released)
+
+- [x] Right-click → Decaf: Mac awake, screen and keyboard dark, Caps Lock blinks 1-2-3
+- [x] Escape restores the brightness levels it found; Coffee Cup stays on
+- [ ] Release as v1.1.0 (`VERSION` in the Makefile, `make release`, `gh release create`,
+      README download link, cask version and sha)
+
+## Still open
 - [ ] Create `mrivanlizarde/homebrew-tap`, copy `Casks/coffee-cup.rb` in with
       the real sha256 (printed at the end of `make notarize`)
 - [ ] Have one friend on an Intel Mac and one on macOS 14 install it cold
