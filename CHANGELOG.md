@@ -2,6 +2,22 @@
 
 Newest first. One entry per working session. The *why* is the point.
 
+## 2026-11-09 (later) — v1.1.0 released: Decaf
+
+**Why.** Ivan wanted Decaf in friends' hands. He asked about the Mac App Store as a way
+to get them updates; it does not fit (Decaf's private frameworks are rejected under
+guideline 2.5.1, the sandbox forbids spawning `caffeinate`, and DMG installs would not
+move over anyway). Sparkle in-app updates were weighed and deferred: about two people
+have the app, so a text per release beats a new dependency. v1.0.0 does not update
+itself, so Jacob needs the new link.
+
+**What.** `VERSION` 1.1.0, README download link, cask version and sha. `make release`
+ran clean on the first try with the `--show-bin-path` Makefile fix.
+
+**Verified.** Apple: Accepted (app zip and DMG), both stapled. In the mounted DMG the app
+validates its own ticket, `spctl` says "accepted, source=Notarized Developer ID", it reads
+1.1.0, is universal, and is byte-identical to the build. DMG sha256 `c4f1150f…e15951`.
+
 ## 2026-11-09 — Caps Lock leaves Decaf
 
 **Why.** Ivan: the Caps Lock light is what is calling for your attention, so Caps Lock

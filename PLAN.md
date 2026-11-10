@@ -19,12 +19,15 @@
 - [x] Create the public GitHub repo `mrivanlizarde/coffee-cup` and push (2026-09-08)
 - [x] Create a GitHub release for v1.0.0 with the DMG attached
 
-## Decaf (2026-11-08, not yet released)
+## Decaf (released in v1.1.0, 2026-11-09)
 
 - [x] Right-click → Decaf: Mac awake, screen and keyboard dark, Caps Lock blinks 1-2-3
 - [x] Caps Lock (or Escape) restores the brightness levels it found; Coffee Cup stays on
-- [ ] Release as v1.1.0 (`VERSION` in the Makefile, `make release`, `gh release create`,
+- [x] Release as v1.1.0 (`VERSION` in the Makefile, `make release`, `gh release create`,
       README download link, cask version and sha)
+- [ ] Text Jacob the new link; v1.0.0 does not update itself. Sparkle (in-app updates)
+      was weighed 2026-11-09 and deferred: about two people have the app, so a text per
+      release is cheaper than a dependency. Revisit if that list grows.
 
 ## Still open
 - [ ] Create `mrivanlizarde/homebrew-tap`, copy `Casks/coffee-cup.rb` in with
