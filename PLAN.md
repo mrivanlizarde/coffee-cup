@@ -22,7 +22,7 @@
 ## Decaf (2026-11-08, not yet released)
 
 - [x] Right-click → Decaf: Mac awake, screen and keyboard dark, Caps Lock blinks 1-2-3
-- [x] Escape restores the brightness levels it found; Coffee Cup stays on
+- [x] Caps Lock (or Escape) restores the brightness levels it found; Coffee Cup stays on
 - [ ] Release as v1.1.0 (`VERSION` in the Makefile, `make release`, `gh release create`,
       README download link, cask version and sha)
 

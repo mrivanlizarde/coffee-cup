@@ -1,5 +1,6 @@
 import AppKit
 import IOKit.hid
+import IOKit.hidsystem
 
 /// Decaf: the Mac stays awake, but the screen and keyboard go dark.
 ///
@@ -7,7 +8,9 @@ import IOKit.hid
 /// Entering Decaf saves the built-in display and keyboard brightness, sets both to
 /// zero, covers every screen with a black window that catches the keyboard, and
 /// blinks the Caps Lock light 1-2-3, pause, 1-2-3 so the Mac visibly says "still on".
-/// Escape is the only way out; it puts everything back the way it was.
+/// Pressing Caps Lock, the key that is calling for attention, is the way out (Escape
+/// also works, for anyone who has not been told). It puts everything back the way it
+/// was, including Caps Lock itself: the press that ends Decaf does not leave it on.
 ///
 /// The brightness and backlight calls use private Apple frameworks (DisplayServices,
 /// CoreBrightness). Every call checks the symbol exists first, so if a macOS update
@@ -17,12 +20,13 @@ final class Decaf {
 
     private(set) var isActive = false
 
-    /// Called after Escape has restored everything.
+    /// Called after Caps Lock (or Escape) has restored everything.
     var onExit: (() -> Void)?
 
     private var curtains: [Curtain] = []
     private var savedDisplays: [CGDirectDisplayID: Float] = [:]
     private var savedKeyboards: [UInt64: Float] = [:]
+    private var savedCapsLock = false
     private var holdDark: Timer?
     private var resignObserver: NSObjectProtocol?
     private let light = CapsLockLight()
@@ -39,11 +43,12 @@ final class Decaf {
         for id in KeyboardBrightness.ids {
             if let level = KeyboardBrightness.get(id) { savedKeyboards[id] = level }
         }
+        savedCapsLock = NSEvent.modifierFlags.contains(.capsLock)
 
         NSApp.activate(ignoringOtherApps: true)
         for screen in NSScreen.screens {
             let curtain = Curtain(screen: screen)
-            curtain.onEscape = { [weak self] in self?.exit() }
+            curtain.onLeave = { [weak self] in self?.exit() }
             curtain.orderFrontRegardless()
             curtains.append(curtain)
         }
@@ -57,7 +62,7 @@ final class Decaf {
         holdDark = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             self?.darken()
         }
-        // If something takes focus (Spotlight, a dialog), take it back, or Escape
+        // If something takes focus (Spotlight, a dialog), take it back, or Caps Lock
         // would go to that app instead of here.
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
@@ -78,7 +83,10 @@ final class Decaf {
         holdDark = nil
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
-        light.stopBlinking()
+        // The Caps Lock press that ended Decaf also flipped Caps Lock. Put it back,
+        // then let the light show that state again.
+        CapsLockState.set(savedCapsLock)
+        light.stopBlinking(showing: savedCapsLock)
 
         // Back to where they were before Decaf, not to a fixed level.
         for (id, level) in savedDisplays { DisplayBrightness.set(id, level) }
@@ -98,14 +106,14 @@ final class Decaf {
     }
 }
 
-// MARK: - The black window that catches Escape
+// MARK: - The black window that catches the way out
 
 /// A borderless black window over a whole screen, above the menu bar. Being a real
-/// key window in our own app is what lets Escape reach us without asking for
-/// Accessibility or Input Monitoring permission to watch the keyboard globally.
+/// key window in our own app is what lets Caps Lock and Escape reach us without
+/// asking for Accessibility or Input Monitoring permission to watch the keyboard.
 private final class Curtain: NSWindow {
 
-    var onEscape: (() -> Void)?
+    var onLeave: (() -> Void)?
 
     init(screen: NSScreen) {
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -121,14 +129,19 @@ private final class Curtain: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
-    /// Escape leaves. Every other key is swallowed, so stray typing in the dark
+    /// Caps Lock arrives as a modifier change, not a key press. Key code 57.
+    override func flagsChanged(with event: NSEvent) {
+        if event.keyCode == 57 { onLeave?() }
+    }
+
+    /// Escape also leaves. Every other key is swallowed, so stray typing in the dark
     /// cannot land in whatever app was in front.
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { onEscape?() }
+        if event.keyCode == 53 { onLeave?() }
     }
 
     override func cancelOperation(_ sender: Any?) {
-        onEscape?()
+        onLeave?()
     }
 }
 
@@ -227,11 +240,11 @@ final class CapsLockLight {
         }
     }
 
-    func stopBlinking() {
+    func stopBlinking(showing capsLockOn: Bool) {
         timer?.invalidate()
         timer = nil
         // Leave the light telling the truth about Caps Lock again.
-        set(NSEvent.modifierFlags.contains(.capsLock))
+        set(capsLockOn)
         if let device { IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone)) }
         device = nil
         element = nil
@@ -273,5 +286,24 @@ final class CapsLockLight {
         guard let device, let element else { return }
         let value = IOHIDValueCreateWithIntegerValue(kCFAllocatorDefault, element, mach_absolute_time(), on ? 1 : 0)
         IOHIDDeviceSetValue(device, element, value)
+    }
+}
+
+// MARK: - Caps Lock state (IOHIDSystem)
+
+/// Sets Caps Lock on or off, so leaving Decaf with a Caps Lock press does not leave
+/// the next thing you type in capitals.
+enum CapsLockState {
+    static func set(_ on: Bool) {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass))
+        guard service != 0 else { return }
+        defer { IOObjectRelease(service) }
+        var connect: io_connect_t = 0
+        guard IOServiceOpen(service, mach_task_self_, UInt32(kIOHIDParamConnectType), &connect) == KERN_SUCCESS else {
+            NSLog("Coffee Cup: could not reach IOHIDSystem to reset Caps Lock")
+            return
+        }
+        defer { IOServiceClose(connect) }
+        IOHIDSetModifierLockState(connect, Int32(kIOHIDCapsLockState), on)
     }
 }

@@ -2,6 +2,22 @@
 
 Newest first. One entry per working session. The *why* is the point.
 
+## 2026-11-09 — Caps Lock leaves Decaf
+
+**Why.** Ivan: the Caps Lock light is what is calling for your attention, so Caps Lock
+should be the key that answers it. Escape was an arbitrary choice; the blinking key is
+the obvious one.
+
+**What.** The black Decaf window now leaves on Caps Lock (a `flagsChanged` event, key
+code 57). That press flips Caps Lock itself, so on the way out Decaf puts Caps Lock back
+to the state it had on the way in, then sets the light to match; otherwise the next thing
+typed would come out in capitals. Escape still works as a backup for anyone who has not
+been told. The menu tooltip, README and START_HERE say Caps Lock.
+
+**Verified live.** Scripted: Decaf in (screen 0.000, keyboard 0.000), a Caps Lock key
+event out (1.000, 0.148 restored, cup still on, Caps Lock off); same with Escape. Then
+Ivan with a real Caps Lock press: the screen came back and Caps Lock was left off.
+
 ## 2026-11-08 — Decaf: awake, but dark
 
 **Why.** For long jobs Ivan was dimming the screen by hand until it went off, and the

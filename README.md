@@ -7,8 +7,8 @@ Click to switch.
 
 Need the Mac awake but the screen dark, say for a long transfer or render?
 Right-click and choose **Decaf**. The screen and keyboard light go off, the
-Caps Lock light blinks 1-2-3 so you know it is still on, and **Escape** brings
-everything back the way it was.
+Caps Lock light blinks 1-2-3 so you know it is still on. Press that blinking
+**Caps Lock** key once and everything comes back the way it was (Escape works too).
 
 Under the hood it runs the same `caffeinate -dims` command you would type in
 Terminal, and stops it when you click again or quit.
@@ -38,13 +38,13 @@ make install
 |---|---|
 | Left-click the cup | Toggle awake on or off |
 | Right-click (or Control-click) | Menu: **Decaf**, **Launch at Login**, **Quit** |
-| Decaf | Screen and keyboard dark, Mac awake. Press **Escape** to come back |
+| Decaf | Screen and keyboard dark, Mac awake. Press **Caps Lock** to come back |
 | Hover | Tooltip tells you the current state |
 
 Coffee Cup always starts **off**. It never remembers an "on" state across a
 restart, so a forgotten switch cannot drain a laptop overnight.
 
-In Decaf the screen is dark but not locked: anyone who presses Escape gets the Mac
+In Decaf the screen is dark but not locked: anyone who presses Caps Lock gets the Mac
 as you left it. macOS may ask once for **Input Monitoring** so the Caps Lock light can
 blink; Decaf works without it, just with no blink.
 

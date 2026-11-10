@@ -7,8 +7,8 @@ Read this first. Then read only the files the task touches.
 Coffee Cup is a macOS menu bar app whose job is to toggle `caffeinate -dims` on
 and off with a click. Since 2026-11-08 it has one more thing, **Decaf**, at the top
 of the right-click menu: the Mac stays awake with the screen and keyboard dark, the
-Caps Lock light blinks 1-2-3 to show it is still on, and Escape brings everything
-back. Two Swift files, no dependencies, no sandbox, no App Store. It is shared with
+Caps Lock light blinks 1-2-3 to show it is still on, and pressing that Caps Lock key
+brings everything back (Escape too). Two Swift files, no dependencies, no sandbox, no App Store. It is shared with
 friends as a signed, notarized DMG and published on GitHub under MIT.
 
 The toggle is `Sources/CoffeeCup/CoffeeCupApp.swift`; Decaf is
@@ -61,8 +61,10 @@ app's *path*, so it has to point at `/Applications` and not at `build/`, which t
    `pgrep -fl caffeinate` must show nothing from Coffee Cup.
 6. **Decaf.** Right-click → Decaf. The screen goes black (menu bar included), the
    keyboard backlight goes off, the Caps Lock light blinks 1-2-3, pause, and
-   `pgrep -fl "caffeinate -dims -w"` shows Coffee Cup on. Press Escape: screen and
-   keyboard return to the levels they had before, and the cup is still on. To measure
+   `pgrep -fl "caffeinate -dims -w"` shows Coffee Cup on. Press Caps Lock once:
+   screen and keyboard return to the levels they had before, the cup is still on, and
+   Caps Lock is in the state it was before Decaf (type a letter to check). Repeat
+   with Escape, which must also leave. To measure
    rather than squint, read the levels with `DisplayServicesGetBrightness` and
    `KeyboardBrightnessClient brightnessForKeyboard:` before, during and after
    (a 20-line Swift script; 2026-11-08 read 1.000/0.148, 0.000/0.000, 1.000/0.148).
@@ -166,9 +168,15 @@ Both of these need Ivan's Apple ID and cannot be scripted.
   and reproducible by anyone with Xcode's command line tools. `SMAppService`
   (Launch at Login) requires a real `.app` bundle, so `swift run` will not
   exercise that feature; use `make dev`.
-- **Decaf catches Escape with its own black window, not a global key monitor.**
+- **Caps Lock is the way out of Decaf** (Ivan, 2026-11-09): it is the key that is
+  blinking, so it is the one a hand goes to. It arrives as `flagsChanged` with key code
+  57, not `keyDown`. The press also flips Caps Lock itself, so on the way out Decaf sets
+  Caps Lock back to what it was on the way in (`IOHIDSetModifierLockState`); without
+  that, the next thing typed after Decaf comes out in capitals. Escape still leaves
+  too, for anyone who was never told about Caps Lock.
+- **Decaf catches its keys with its own black window, not a global key monitor.**
   A borderless window per screen at `.screenSaver` level, made key in our app, gets
-  Escape without Accessibility permission. It also swallows every other key, so typing
+  Caps Lock and Escape without Accessibility permission. It also swallows every other key, so typing
   in the dark cannot land in the app that was in front. Process switching is disabled
   while it runs, and if focus is lost anyway, Decaf takes it back.
 - **Decaf's brightness calls are private API, guarded.** `DisplayServices` for the
