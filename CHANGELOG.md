@@ -33,6 +33,10 @@ wake it with levels restored, Caps Lock off and the previous app in front; Finde
 focus does not wake it, and a key afterwards does; raising the brightness to 0.4 by hand
 wakes it and it stays up. Toggle on and off, and `kill -9` leaves no orphan.
 
+**Released as v1.1.1** the same day: Apple Accepted (app zip and DMG), both stapled; the app
+inside the mounted DMG validates, `spctl` says Notarized Developer ID, reads 1.1.1, universal,
+byte-identical to the tested build. DMG sha256 `5c28aadf…99707a`.
+
 ## 2026-11-09 (later) — v1.1.0 released: Decaf
 
 **Why.** Ivan wanted Decaf in friends' hands. He asked about the Mac App Store as a way
