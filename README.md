@@ -16,7 +16,7 @@ Terminal, and stops it when you click again or quit.
 
 ## Install
 
-[Download Coffee Cup](https://github.com/mrivanlizarde/coffee-cup/releases/latest/download/CoffeeCup-1.1.0.dmg),
+[Download Coffee Cup](https://github.com/mrivanlizarde/coffee-cup/releases/latest/download/CoffeeCup-1.1.1.dmg),
 open the DMG, and drag the cup into **Applications**. Open it once from there and a
 grey cup appears at the right side of your menu bar. Right-click it and turn on
 **Launch at Login** if you want it there every day.

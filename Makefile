@@ -12,7 +12,7 @@
 
 APP_NAME       := Coffee Cup
 EXEC           := CoffeeCup
-VERSION        := 1.1.0
+VERSION        := 1.1.1
 BUILD_NUMBER   := $(shell git rev-list --count HEAD 2>/dev/null || echo 1)
 SIGN_IDENTITY  ?= Developer ID Application
 NOTARY_PROFILE ?= coffee-cup-notary
