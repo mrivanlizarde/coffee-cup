@@ -5,7 +5,7 @@ import ServiceManagement
 ///
 /// One status item. Left-click toggles. Right-click (or Control/Option-click)
 /// shows a three-item menu: Decaf, Launch at Login, Quit. Decaf (Decaf.swift)
-/// keeps the Mac awake with the screen and keyboard dark until Caps Lock.
+/// keeps the Mac awake with the screen and keyboard dark until any key is pressed.
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
         decafItem.target = self
-        decafItem.toolTip = "Screen and keyboard off, Mac stays awake. Press Caps Lock to come back."
+        decafItem.toolTip = "Screen and keyboard off, Mac stays awake. Press any key to come back."
         menu.addItem(decafItem)
         menu.addItem(.separator())
         launchAtLoginItem.target = self
@@ -140,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Decaf
 
     /// Turns Coffee Cup on (Decaf without it would let the Mac idle to sleep in
-    /// the dark), then goes dark. Caps Lock returns to plain Coffee Cup, still on.
+    /// the dark), then goes dark. Any key returns to plain Coffee Cup, still on.
     @objc private func startDecaf() {
         if !isAwake { start() }
         guard isAwake else { return }

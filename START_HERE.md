@@ -7,8 +7,8 @@ Read this first. Then read only the files the task touches.
 Coffee Cup is a macOS menu bar app whose job is to toggle `caffeinate -dims` on
 and off with a click. Since 2026-11-08 it has one more thing, **Decaf**, at the top
 of the right-click menu: the Mac stays awake with the screen and keyboard dark, the
-Caps Lock light blinks 1-2-3 to show it is still on, and pressing that Caps Lock key
-brings everything back (Escape too). Two Swift files, no dependencies, no sandbox, no App Store. It is shared with
+Caps Lock light blinks 1-2-3 to show it is still on, and any key (that Caps Lock
+included) or turning the brightness up brings everything back. Two Swift files, no dependencies, no sandbox, no App Store. It is shared with
 friends as a signed, notarized DMG and published on GitHub under MIT.
 
 The toggle is `Sources/CoffeeCup/CoffeeCupApp.swift`; Decaf is
@@ -61,16 +61,20 @@ app's *path*, so it has to point at `/Applications` and not at `build/`, which t
    `pgrep -fl caffeinate` must show nothing from Coffee Cup.
 6. **Decaf.** Right-click → Decaf. The screen goes black (menu bar included), the
    keyboard backlight goes off, the Caps Lock light blinks 1-2-3, pause, and
-   `pgrep -fl "caffeinate -dims -w"` shows Coffee Cup on. Press Caps Lock once:
-   screen and keyboard return to the levels they had before, the cup is still on, and
-   Caps Lock is in the state it was before Decaf (type a letter to check). Repeat
-   with Escape, which must also leave. To measure
+   `pgrep -fl "caffeinate -dims -w"` shows Coffee Cup on. Leave it 6 s untouched: it
+   must stay dark. Press Caps Lock once: screen and keyboard return to the levels they
+   had before, the cup is still on, the app you were in has the keyboard again, and
+   Caps Lock is in the state it was before Decaf (type a letter to check). Then the
+   ways out that trapped Ivan on 2026-12-04, each from a fresh Decaf: the space bar;
+   Escape; another app taking focus first (`osascript -e 'tell application "Finder" to
+   activate'`, which must *not* wake it) and then a key; and raising the brightness
+   by hand. Every one must bring it back. To measure
    rather than squint, read the levels with `DisplayServicesGetBrightness` and
    `KeyboardBrightnessClient brightnessForKeyboard:` before, during and after
    (a 20-line Swift script; 2026-11-08 read 1.000/0.148, 0.000/0.000, 1.000/0.148).
 
 Steps 1–5 were run and passed on 2026-09-08 before the first commit, and again on
-2026-11-08 with Decaf in; step 6 on 2026-11-08.
+2026-11-08 and 2026-12-04 with Decaf in; step 6 in full on 2026-12-04.
 
 ## Release pipeline
 
@@ -168,26 +172,39 @@ Both of these need Ivan's Apple ID and cannot be scripted.
   and reproducible by anyone with Xcode's command line tools. `SMAppService`
   (Launch at Login) requires a real `.app` bundle, so `swift run` will not
   exercise that feature; use `make dev`.
-- **Caps Lock is the way out of Decaf** (Ivan, 2026-11-09): it is the key that is
-  blinking, so it is the one a hand goes to. It arrives as `flagsChanged` with key code
-  57, not `keyDown`. The press also flips Caps Lock itself, so on the way out Decaf sets
-  Caps Lock back to what it was on the way in (`IOHIDSetModifierLockState`); without
-  that, the next thing typed after Decaf comes out in capitals. Escape still leaves
-  too, for anyone who was never told about Caps Lock.
-- **Decaf catches its keys with its own black window, not a global key monitor.**
-  A borderless window per screen at `.screenSaver` level, made key in our app, gets
-  Caps Lock and Escape without Accessibility permission. It also swallows every other key, so typing
-  in the dark cannot land in the app that was in front. Process switching is disabled
-  while it runs, and if focus is lost anyway, Decaf takes it back.
+- **Any key wakes Decaf, and Decaf never fights you for the screen.** Learned
+  2026-12-04, when it trapped Ivan: v1.1.0 left only on Caps Lock or Escape, and only
+  while its own window had the keyboard; it swallowed every other key; and it pushed
+  brightness back to zero every 2 s. Ivan pressed the space bar (nothing), raised the
+  brightness (dimmed again), and tapped Caps Lock (Macs ignore a quick Caps Lock tap,
+  and the window may not have had focus). Now: any key, anywhere, or the screen
+  brightness going up, ends Decaf. Do not bring back a single magic key, a key watch
+  that depends on focus, or a timer that re-darkens.
+- **Keys are watched system-wide with `CGEventSource.secondsSinceLastEventType`**
+  (`keyDown` and `flagsChanged`, combined session), polled every 0.2 s after a 1.5 s
+  settle. It needs no permission, does not care which app has focus, and catches Caps
+  Lock as a modifier change. Scripted `osascript … key code` presses register too, so
+  the whole wake path can be tested without a hand on the keyboard.
+- **The black window swallows keys but ignores `flagsChanged`.** It still wakes on
+  `keyDown` and keeps the waking key from landing in another app. It must not wake on
+  `flagsChanged`: AppKit sends a synthetic one when the app loses focus, so a dialog
+  popping up during a render would light the screen (found while fixing the trap).
+- **Caps Lock is put back on the way out.** A Caps Lock press that wakes Decaf also
+  flips Caps Lock, so Decaf restores the state it found (`IOHIDSetModifierLockState`),
+  and once more 0.4 s later in case the flip lands after. On 2026-12-04 a flipped Caps
+  Lock is what turned Ivan's password into a lockout.
+- **On the way out, the app you were in gets the keyboard back** (the frontmost app
+  recorded on the way in). Otherwise focus stays on Coffee Cup, which has no windows.
 - **Decaf's brightness calls are private API, guarded.** `DisplayServices` for the
   built-in screen, `CoreBrightness`'s `KeyboardBrightnessClient` for the backlight.
   Each call checks the symbol or selector exists first, so a macOS update that removes
   one leaves Decaf degraded (the black window still covers the screen) rather than
-  crashing the app. Dark is re-asserted every 2 s because auto-brightness lifts it.
+  crashing the app. If auto-brightness ever lifts the screen, Decaf ends; that is
+  the price of never fighting a person who turned it up on purpose.
 - **Decaf restores the levels it found, not "full".** Ivan's call, 2026-11-08: full
   brightness at night would be a flashbang.
 - **Decaf turns Coffee Cup on and leaves it on.** Dark without the assertion is just a
-  Mac idling to sleep. Escape returns to plain Coffee Cup, still on.
+  Mac idling to sleep. Waking returns to plain Coffee Cup, still on.
 - **The blink is the Caps Lock light** because it is the only key on a Mac keyboard
   with a light of its own; the backlight is one zone. It is driven through IOHID, which
   needs the keyboard opened, which macOS may gate behind **Input Monitoring**. Privacy

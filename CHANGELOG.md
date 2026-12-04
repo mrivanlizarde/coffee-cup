@@ -2,6 +2,37 @@
 
 Newest first. One entry per working session. The *why* is the point.
 
+## 2026-12-04 — v1.1.1: Decaf can no longer trap you in the dark
+
+**Why.** Ivan came back to a running Decaf and pressed the space bar instead of Caps
+Lock. Nothing happened. He turned the brightness up and Decaf kept dimming it. Tapping
+Caps Lock did not reliably bring it back, and the Caps Lock presses had flipped Caps Lock,
+so his password failed at the lock screen until he worked his way out by hand. His friend
+Gabriel had described the same error. Reproduced here on the first try: after a space-bar
+press, a Caps Lock key event no longer ended Decaf, and in one run another app had taken
+the keyboard so no key reached Decaf at all.
+
+**Cause.** Three design choices that each looked safe on their own. v1.1.0 (1) ended only
+on Caps Lock or Escape, (2) heard them only while its own black window had the keyboard,
+and (3) re-darkened the screen every 2 s in case auto-brightness lifted it. Macs also
+ignore a quick Caps Lock tap by design, and on macOS 14+ an app cannot reliably take focus
+back, so "take focus back if lost" did not work.
+
+**Fix.** Any key, anywhere, ends Decaf, watched system-wide through
+`CGEventSource.secondsSinceLastEventType` (no permission, independent of focus, sees Caps
+Lock as a modifier change). Turning the screen brightness up also ends it, and nothing
+re-darkens. The black window still swallows the waking key so it does not land in another
+app, but ignores `flagsChanged`, because AppKit sends a synthetic one when focus moves and
+a dialog would otherwise wake the screen. On the way out Caps Lock is restored (and again
+0.4 s later), and the app you were in gets the keyboard back.
+
+**Verified live,** on the Developer ID build in /Applications, each from a fresh Decaf and
+measured with DisplayServices and KeyboardBrightnessClient (on: 1.000/1.000, Decaf:
+0.000/0.000): untouched for 6 s stays dark; space bar, Caps Lock, Escape, a letter, each
+wake it with levels restored, Caps Lock off and the previous app in front; Finder taking
+focus does not wake it, and a key afterwards does; raising the brightness to 0.4 by hand
+wakes it and it stays up. Toggle on and off, and `kill -9` leaves no orphan.
+
 ## 2026-11-09 (later) — v1.1.0 released: Decaf
 
 **Why.** Ivan wanted Decaf in friends' hands. He asked about the Mac App Store as a way

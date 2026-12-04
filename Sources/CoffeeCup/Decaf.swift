@@ -6,11 +6,17 @@ import IOKit.hidsystem
 ///
 /// Built for long jobs (footage transfers, renders) where nothing needs to be seen.
 /// Entering Decaf saves the built-in display and keyboard brightness, sets both to
-/// zero, covers every screen with a black window that catches the keyboard, and
-/// blinks the Caps Lock light 1-2-3, pause, 1-2-3 so the Mac visibly says "still on".
-/// Pressing Caps Lock, the key that is calling for attention, is the way out (Escape
-/// also works, for anyone who has not been told). It puts everything back the way it
-/// was, including Caps Lock itself: the press that ends Decaf does not leave it on.
+/// zero, covers every screen with a black window, and blinks the Caps Lock light
+/// 1-2-3, pause, 1-2-3 so the Mac visibly says "still on".
+///
+/// **Any key brings it back**, Caps Lock (the key that is blinking) included, and so
+/// does turning the screen brightness up yourself. Decaf never fights you for the
+/// screen: the first version swallowed every key but two and pushed brightness back
+/// to zero every two seconds, and on 2026-12-04 that trapped Ivan in the dark.
+///
+/// Waking does not depend on which app has the keyboard. It watches the system-wide
+/// "seconds since the last key press" counter (CGEventSource), which needs no
+/// permission and sees every key wherever focus has gone.
 ///
 /// The brightness and backlight calls use private Apple frameworks (DisplayServices,
 /// CoreBrightness). Every call checks the symbol exists first, so if a macOS update
@@ -20,16 +26,21 @@ final class Decaf {
 
     private(set) var isActive = false
 
-    /// Called after Caps Lock (or Escape) has restored everything.
+    /// Called after Decaf has restored everything.
     var onExit: (() -> Void)?
 
     private var curtains: [Curtain] = []
     private var savedDisplays: [CGDirectDisplayID: Float] = [:]
     private var savedKeyboards: [UInt64: Float] = [:]
     private var savedCapsLock = false
-    private var holdDark: Timer?
-    private var resignObserver: NSObjectProtocol?
+    private var previousApp: NSRunningApplication?
+    private var enteredAt: TimeInterval = 0
+    private var watch: Timer?
     private let light = CapsLockLight()
+
+    /// Ignore the first moments, so the click that chose Decaf and the brightness
+    /// fade to zero are not mistaken for "wake up".
+    private let settle: TimeInterval = 1.5
 
     func enter() {
         guard !isActive else { return }
@@ -44,11 +55,13 @@ final class Decaf {
             if let level = KeyboardBrightness.get(id) { savedKeyboards[id] = level }
         }
         savedCapsLock = NSEvent.modifierFlags.contains(.capsLock)
+        previousApp = NSWorkspace.shared.frontmostApplication
+        enteredAt = ProcessInfo.processInfo.systemUptime
 
         NSApp.activate(ignoringOtherApps: true)
         for screen in NSScreen.screens {
             let curtain = Curtain(screen: screen)
-            curtain.onLeave = { [weak self] in self?.exit() }
+            curtain.onWake = { [weak self] in self?.exit() }
             curtain.orderFrontRegardless()
             curtains.append(curtain)
         }
@@ -56,37 +69,28 @@ final class Decaf {
         NSApp.presentationOptions = [.hideDock, .hideMenuBar, .disableProcessSwitching]
         NSCursor.hide()
 
-        darken()
-        // Auto-brightness can lift the screen or keyboard back up when the room's light
-        // changes. Re-assert dark every couple of seconds for as long as Decaf runs.
-        holdDark = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            self?.darken()
-        }
-        // If something takes focus (Spotlight, a dialog), take it back, or Caps Lock
-        // would go to that app instead of here.
-        resignObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            guard let self, self.isActive else { return }
-            NSApp.activate(ignoringOtherApps: true)
-            self.curtains.first?.makeKey()
-        }
-
+        for id in savedDisplays.keys { DisplayBrightness.set(id, 0) }
+        for id in savedKeyboards.keys { KeyboardBrightness.set(id, 0) }
         light.startBlinking()
+
+        watch = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            self?.checkForWake()
+        }
     }
 
     func exit() {
         guard isActive else { return }
         isActive = false
 
-        holdDark?.invalidate()
-        holdDark = nil
-        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
-        resignObserver = nil
-        // The Caps Lock press that ended Decaf also flipped Caps Lock. Put it back,
-        // then let the light show that state again.
-        CapsLockState.set(savedCapsLock)
-        light.stopBlinking(showing: savedCapsLock)
+        watch?.invalidate()
+        watch = nil
+
+        // A Caps Lock press that ended Decaf also flipped Caps Lock. Put it back, and
+        // once more a moment later in case the flip lands after us.
+        let capsLock = savedCapsLock
+        CapsLockState.set(capsLock)
+        light.stopBlinking(showing: capsLock)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { CapsLockState.set(capsLock) }
 
         // Back to where they were before Decaf, not to a fixed level.
         for (id, level) in savedDisplays { DisplayBrightness.set(id, level) }
@@ -97,23 +101,41 @@ final class Decaf {
         curtains.forEach { $0.orderOut(nil) }
         curtains = []
 
+        // Hand the keyboard back to whatever you were using before Decaf.
+        previousApp?.activate()
+        previousApp = nil
+
         onExit?()
     }
 
-    private func darken() {
-        for id in savedDisplays.keys { DisplayBrightness.set(id, 0) }
-        for id in savedKeyboards.keys { KeyboardBrightness.set(id, 0) }
+    private func checkForWake() {
+        guard isActive else { return }
+        let sinceEntry = ProcessInfo.processInfo.systemUptime - enteredAt
+        guard sinceEntry > settle else { return }
+
+        // Any key, anywhere. Caps Lock arrives as a modifier change, not a key press.
+        let sinceKey = min(
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown),
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged)
+        )
+        let keyPressedSinceSettled = sinceKey < sinceEntry - settle
+
+        // Brightness turned up by hand. Decaf no longer pushes it back down.
+        let screenTurnedUp = savedDisplays.keys.contains { (DisplayBrightness.get($0) ?? 0) > 0.02 }
+
+        if keyPressedSinceSettled || screenTurnedUp { exit() }
     }
 }
 
-// MARK: - The black window that catches the way out
+// MARK: - The black window
 
-/// A borderless black window over a whole screen, above the menu bar. Being a real
-/// key window in our own app is what lets Caps Lock and Escape reach us without
-/// asking for Accessibility or Input Monitoring permission to watch the keyboard.
+/// A borderless black window over a whole screen, above the menu bar. It swallows
+/// whatever is typed into it, so a key pressed to wake the Mac does not also land in
+/// the app that was in front, and it wakes Decaf on any key as a second route besides
+/// the system-wide watch.
 private final class Curtain: NSWindow {
 
-    var onLeave: (() -> Void)?
+    var onWake: (() -> Void)?
 
     init(screen: NSScreen) {
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -129,20 +151,13 @@ private final class Curtain: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
-    /// Caps Lock arrives as a modifier change, not a key press. Key code 57.
-    override func flagsChanged(with event: NSEvent) {
-        if event.keyCode == 57 { onLeave?() }
-    }
+    override func keyDown(with event: NSEvent) { onWake?() }
+    override func cancelOperation(_ sender: Any?) { onWake?() }
 
-    /// Escape also leaves. Every other key is swallowed, so stray typing in the dark
-    /// cannot land in whatever app was in front.
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { onLeave?() }
-    }
-
-    override func cancelOperation(_ sender: Any?) {
-        onLeave?()
-    }
+    /// Deliberately not a wake: AppKit sends a synthetic flagsChanged when the app
+    /// loses focus, so a dialog popping up elsewhere would light the screen. Real
+    /// modifier keys, Caps Lock included, are caught by the system-wide watch.
+    override func flagsChanged(with event: NSEvent) {}
 }
 
 // MARK: - Built-in display brightness (DisplayServices, private)
